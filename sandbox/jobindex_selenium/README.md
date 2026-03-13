@@ -9,7 +9,12 @@ Two-phase scraping:
 
 Snapshots stay local; re-parsing is fast and needs no browser.
 
-**Requirements:** `selenium`, `beautifulsoup4`. Chrome browser (Selenium 4 will try to use it automatically).
+**Requirements:** `selenium`, `beautifulsoup4`. Chrome (for Selenium). Optional: `playwright` + `playwright install chromium` for a faster fetch backend.
+
+**Fetch layer:** `fetchers.py` provides a single interface with two backends—Selenium and Playwright. Use `--backend playwright` in the collection run for ~30–40% faster page loads (same delays). Compare with:
+```bash
+python sandbox/jobindex_selenium/test_fetchers.py
+```
 
 ### Collection run (area → DB)
 

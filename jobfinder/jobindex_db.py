@@ -43,13 +43,24 @@ def init_schema(db_path: Path | None = None) -> None:
             full_description TEXT,
             view_link TEXT,
             first_seen_at TEXT,
-            last_seen_at TEXT
+            last_seen_at TEXT,
+            triage_status TEXT
         );
     """)
+    # Add triage_status if table already existed without it (e.g. from earlier runs)
+    try:
+        cur.execute("ALTER TABLE jobindex_jobs ADD COLUMN triage_status TEXT")
+        conn.commit()
+    except sqlite3.OperationalError:
+        pass  # column already exists
 
     cur.execute("""
         CREATE INDEX IF NOT EXISTS idx_jobindex_jobs_last_seen
         ON jobindex_jobs(last_seen_at);
+    """)
+    cur.execute("""
+        CREATE INDEX IF NOT EXISTS idx_jobindex_jobs_triage
+        ON jobindex_jobs(triage_status);
     """)
 
     cur.execute("""
@@ -229,3 +240,88 @@ def finish_run(
     )
     conn.commit()
     conn.close()
+
+
+def get_jobs(
+    limit: int = 30,
+    offset: int = 0,
+    triage_status: str | None = None,
+    search: str | None = None,
+    db_path: Path | None = None,
+) -> list[dict[str, Any]]:
+    """List jobindex_jobs for dashboard. triage_status='pending' means NULL or empty (untriaged)."""
+    conn = get_connection(db_path)
+    conn.row_factory = sqlite3.Row
+    cur = conn.cursor()
+    query = """
+        SELECT job_id, url, source_area, title, company, location, snippet,
+               full_description, view_link, first_seen_at, last_seen_at, triage_status
+        FROM jobindex_jobs
+        WHERE 1=1
+    """
+    params: list = []
+    if triage_status is not None:
+        if triage_status == "pending":
+            query += " AND (triage_status IS NULL OR TRIM(COALESCE(triage_status,'')) = '')"
+        else:
+            query += " AND triage_status = ?"
+            params.append(triage_status)
+    if search:
+        like = f"%{search}%"
+        query += " AND (title LIKE ? OR company LIKE ? OR location LIKE ? OR snippet LIKE ?)"
+        params.extend([like, like, like, like])
+    query += " ORDER BY last_seen_at DESC LIMIT ? OFFSET ?"
+    params.extend([limit, offset])
+    cur.execute(query, params)
+    rows = cur.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_jobindex_counts(db_path: Path | None = None) -> dict[str, int]:
+    """Count by triage_status for dashboard. Keys: pending, interesting, not_interesting, total."""
+    conn = get_connection(db_path)
+    cur = conn.cursor()
+    cur.execute(
+        """
+        SELECT COALESCE(NULLIF(TRIM(triage_status), ''), 'pending') AS s, COUNT(*) AS c
+        FROM jobindex_jobs
+        GROUP BY s
+        """
+    )
+    by_status: dict[str, int] = {"pending": 0, "interesting": 0, "not_interesting": 0}
+    for row in cur.fetchall():
+        s = (row[0] or "pending").lower()
+        if s not in by_status:
+            by_status[s] = 0
+        by_status[s] = row[1]
+    cur.execute("SELECT COUNT(*) FROM jobindex_jobs")
+    by_status["total"] = cur.fetchone()[0]
+    conn.close()
+    return by_status
+
+
+def update_triage(job_id: str, triage_status: str, db_path: Path | None = None) -> None:
+    """Set triage_status for one job (e.g. 'not_interesting', 'interesting')."""
+    conn = get_connection(db_path)
+    cur = conn.cursor()
+    cur.execute("UPDATE jobindex_jobs SET triage_status = ? WHERE job_id = ?", (triage_status, job_id))
+    conn.commit()
+    conn.close()
+
+
+def update_triage_batch(job_ids: list[str], triage_status: str, db_path: Path | None = None) -> int:
+    """Set triage_status for multiple jobs. Returns number updated."""
+    if not job_ids:
+        return 0
+    conn = get_connection(db_path)
+    cur = conn.cursor()
+    placeholders = ",".join("?" * len(job_ids))
+    cur.execute(
+        f"UPDATE jobindex_jobs SET triage_status = ? WHERE job_id IN ({placeholders})",
+        [triage_status] + job_ids,
+    )
+    n = cur.rowcount
+    conn.commit()
+    conn.close()
+    return n or 0

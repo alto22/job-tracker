@@ -1,3 +1,4 @@
+import os
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
@@ -10,11 +11,20 @@ import streamlit_hotkeys as hotkeys
 import streamlit.components.v1 as components
 
 
-from jobfinder.settings import DB_PATH
+from jobfinder.settings import DB_PATH, JOBINDEX_DB_PATH
 from jobfinder.db import JobDatabase
+from jobfinder.jobindex_db import (
+    init_schema as init_jobindex_schema,
+    get_jobs as get_jobindex_jobs_list,
+    get_jobindex_counts,
+    update_triage as update_jobindex_triage_one,
+    update_triage_batch as update_jobindex_triage_batch,
+)
 from jobfinder.scrapers.it_jobbank import ScraperItJobbank
 
 DB_PATH = str(DB_PATH)
+JOBINDEX_DB_PATH = str(JOBINDEX_DB_PATH)
+init_jobindex_schema(JOBINDEX_DB_PATH)
 JobDatabase(DB_PATH)
 
 from datetime import datetime
@@ -301,6 +311,12 @@ if "focus_last_filters" not in st.session_state:
 if "focus_force_reload" not in st.session_state:
     st.session_state.focus_force_reload = False
 
+# Jobindex view state (pagination)
+if "jobindex_page" not in st.session_state:
+    st.session_state.jobindex_page = 0
+if "jobindex_triage_filter" not in st.session_state:
+    st.session_state.jobindex_triage_filter = "pending"
+
 # Scraper state
 if "scraper_selected" not in st.session_state:
     st.session_state.scraper_selected = "it_jobbank"
@@ -352,6 +368,7 @@ with st.sidebar:
         "interesting": "⭐ Interesting",
         "not_interesting": "🙅 Not interesting",
         "applied": "📨 Applied",
+        "jobindex": "📋 Jobindex (batch triage)",
         "scrapers": "🕷️ Scrapers",
         "watchlist": "🏢 Company watchlist",
     }
@@ -574,6 +591,89 @@ def render_jobs_table(status: str, container, selected_source, search_text, limi
         if text:
             container.write(text)
         container.divider()
+
+
+# ---------- Jobindex view (batch triage, 30 per page) ----------
+
+PAGE_SIZE = 30
+
+def render_jobindex(container):
+    """Show Jobindex jobs from jobindex_jobs.db: 30 per page, batch 'Mark all not interesting'."""
+    if not os.path.isfile(JOBINDEX_DB_PATH):
+        container.info("No Jobindex database yet. Run the collection script first: python sandbox/jobindex_selenium/run_collection.py")
+        return
+
+    counts = get_jobindex_counts(JOBINDEX_DB_PATH)
+    container.caption(f"Total: {counts['total']} | Pending: {counts['pending']} | Interesting: {counts['interesting']} | Not: {counts['not_interesting']}")
+
+    triage_filter = container.radio(
+        "Show",
+        options=["pending", "interesting", "not_interesting"],
+        format_func=lambda x: {"pending": "Pending", "interesting": "Interesting", "not_interesting": "Not interesting"}[x],
+        key="jobindex_triage_filter",
+        horizontal=True,
+    )
+    page = st.session_state.jobindex_page
+    offset = page * PAGE_SIZE
+    jobs = get_jobindex_jobs_list(
+        limit=PAGE_SIZE,
+        offset=offset,
+        triage_status=triage_filter,
+        db_path=JOBINDEX_DB_PATH,
+    )
+
+    if not jobs:
+        container.info("No jobs in this category.")
+        st.session_state.jobindex_page = 0
+        return
+
+    # Batch: mark all on this page as not interesting (only when viewing pending)
+    if triage_filter == "pending":
+        job_ids_page = [j["job_id"] for j in jobs]
+        if container.button("🚫 Mark all on this page as not interesting", key="jobindex_batch_not"):
+            n = update_jobindex_triage_batch(job_ids_page, "not_interesting", JOBINDEX_DB_PATH)
+            container.success(f"Marked {n} as not interesting.")
+            st.rerun()
+
+    container.divider()
+
+    for j in jobs:
+        job_id = j.get("job_id") or ""
+        title = j.get("title") or "(no title)"
+        company = j.get("company") or ""
+        location = j.get("location") or ""
+        url = j.get("url") or ""
+        snippet = (j.get("snippet") or "")[:300]
+        left, right = container.columns([8, 4], vertical_alignment="top")
+        with left:
+            st.markdown(f"**{title}**")
+            st.markdown(f"{company} · {location}")
+            st.markdown(f"[Open job]({url})")
+            if snippet:
+                st.caption(snippet)
+        with right:
+            if triage_filter == "pending":
+                c1, c2 = st.columns(2, gap="small")
+                with c1:
+                    if st.button("⭐", key=f"jix_int_{job_id}", use_container_width=True):
+                        update_jobindex_triage_one(job_id, "interesting", JOBINDEX_DB_PATH)
+                        st.rerun()
+                with c2:
+                    if st.button("🚫", key=f"jix_not_{job_id}", use_container_width=True):
+                        update_jobindex_triage_one(job_id, "not_interesting", JOBINDEX_DB_PATH)
+                        st.rerun()
+        container.divider()
+
+    # Pagination
+    prev_col, next_col, _ = container.columns([1, 1, 4])
+    with prev_col:
+        if st.button("⬅ Previous page", key="jix_prev", disabled=(page == 0)):
+            st.session_state.jobindex_page = max(0, page - 1)
+            st.rerun()
+    with next_col:
+        if st.button("Next page ➡", key="jix_next", disabled=(len(jobs) < PAGE_SIZE)):
+            st.session_state.jobindex_page = page + 1
+            st.rerun()
 
 
 # ---------- Scraper control panel view ----------
@@ -884,6 +984,8 @@ elif view == "not_interesting":
 elif view == "applied":
     st.subheader("Applied")
     render_jobs_table("applied", st, selected_source, search_text, limit)
+elif view == "jobindex":
+    render_jobindex(st)
 elif view == "scrapers":
     render_scrapers(st)
 elif view == "watchlist":
