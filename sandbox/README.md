@@ -1,27 +1,24 @@
 # Sandbox
 
-Experiments and test scrapers (not part of the main app).
+Experiments and auxiliary scrapers. **The main app is `app.py` at the repo root**; you do not need this folder to run the Streamlit dashboard (except when you explicitly run a sandbox script).
 
-## CPH Jobindex scraper (test)
+## Contents
 
-Fetches job listings in the Greater Copenhagen area (postnummer 1000–2999) from Jobindex.dk by:
+| Item | Description |
+|------|-------------|
+| `cph_jobindex_scraper.py` | Jobindex Greater Copenhagen via **HTTP only** (no browser). Good for quick tests. |
+| `jobindex_selenium/` | **Production-style** Jobindex collection: Selenium or Playwright, upsert into `jobindex_jobs.db`. See its `README.md`. |
+| `storkoebenhavn_demo_scraper.py` | Older / demo scraper. |
+| `jobindex_selenium/nlp_pipeline.py` | Optional: TF-IDF or sentence-transformers embeddings + DBSCAN on Jobindex DB. |
 
-1. Loading area URLs from `area.gz` sitemap
-2. Filtering to postnummer 1000–2999
-3. Visiting each area’s search result page and paginating (`?page=2`, …)
-4. Extracting job URLs (and title, company, location) from each page
-
-**Run from project root:**
+## Example (HTTP scraper)
 
 ```bash
-# Quick test: 2 areas, 1 page each
 python sandbox/cph_jobindex_scraper.py --areas 2 --pages 1
-
-# All CPH areas, all pages (slow)
-python sandbox/cph_jobindex_scraper.py
-
-# Save results to JSON
-python sandbox/cph_jobindex_scraper.py --areas 5 --out sandbox/cph_jobs.json
 ```
 
-Requires: `requests`, `beautifulsoup4` (and project `jobfinder` for sitemap fetch).
+## Example (browser collection)
+
+```bash
+python sandbox/jobindex_selenium/run_collection.py --backend playwright --areas 2 --max-pages 1
+```

@@ -1,26 +1,18 @@
-# Only these are tracked: app.py, jobfinder/, README.md, (this file). Everything else ignored.
-
-# WIP and exploration (keep locally only)
-work_in_progress/
-
-# Notebooks
-*.ipynb
-
-# Other scripts and one-off tools (not required to run the dashboard)
-scripts/
-run_it_jobbank.py
-clean_up_existing_jobs.py
-
-# Data and local state
+# --- Local data (never commit) ---
 jobs.db
+jobindex_jobs.db
 *.db
+*.db-wal
+*.db-shm
+*-wal
+*-shm
+
+# Exports / downloads / caches
 *.json
+exports/
+**/exports/
 
-# Saved browser pages
-Ledige*.htm
-Filer_for_*/
-
-# Python
+# --- Python ---
 __pycache__/
 *.py[cod]
 *$py.class
@@ -34,9 +26,29 @@ venv/
 dist/
 build/
 
-# IDE / OS
+# --- Notebooks (keep experiments local unless you opt in) ---
+*.ipynb
+.ipynb_checkpoints/
+
+# --- IDE / OS ---
 .idea/
 .vscode/
+.cursor/
 .DS_Store
 Thumbs.db
-.ipynb_checkpoints/
+
+# --- Project-specific ---
+# WIP folder (if you use it)
+work_in_progress/
+
+# Root-level scripts referenced in older docs (if present locally)
+scripts/
+run_it_jobbank.py
+clean_up_existing_jobs.py
+
+# Saved browser dumps / HTML experiments
+Ledige*.htm
+Filer_for_*/
+
+# Accidental empty junk file (was committed once)
+/bool

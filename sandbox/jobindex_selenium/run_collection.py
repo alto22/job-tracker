@@ -183,9 +183,16 @@ def main() -> int:
     p.add_argument("--no-headless", action="store_true", help="Show browser")
     p.add_argument("--backend", choices=["selenium", "playwright"], default="selenium",
                    help="Browser backend (playwright often 30-40%% faster)")
+    p.add_argument(
+        "--db-path",
+        type=str,
+        default="",
+        help="Optional path for jobindex_jobs.db (default: jobfinder.settings.JOBINDEX_DB_PATH)",
+    )
     args = p.parse_args()
 
-    print(f"DB: {JOBINDEX_DB_PATH}")
+    db_path = Path(args.db_path) if args.db_path else None
+    print(f"DB: {db_path.resolve() if db_path else JOBINDEX_DB_PATH}")
     print(f"Backend: {args.backend}")
     print(f"Delays: page {PAGE_DELAY}s, area {AREA_DELAY}s\n")
     summary = run_collection(
@@ -193,6 +200,7 @@ def main() -> int:
         max_pages_per_area=args.max_pages,
         headless=not args.no_headless,
         fetcher_backend=args.backend,
+        db_path=db_path,
     )
     print("\nDone:", summary)
     return 0

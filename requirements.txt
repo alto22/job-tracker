@@ -1,5 +1,14 @@
 requests
 beautifulsoup4
 pandas
+numpy
 streamlit
 streamlit-hotkeys
+
+# Browser fetchers for Jobindex (sandbox/jobindex_selenium)
+selenium
+playwright
+
+# Optional: Jobindex NLP / clustering (sandbox/jobindex_selenium/nlp_pipeline.py)
+sentence-transformers
+scikit-learn

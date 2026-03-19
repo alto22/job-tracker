@@ -24,6 +24,9 @@ python sandbox/jobindex_selenium/run_collection.py
 
 # Quick test: 2 areas, 1 page each
 python sandbox/jobindex_selenium/run_collection.py --areas 2 --max-pages 1
+
+# Custom SQLite path (otherwise uses jobfinder.settings.JOBINDEX_DB_PATH)
+python sandbox/jobindex_selenium/run_collection.py --db-path /path/to/jobindex_jobs.db
 ```
 
 ### Phase 1 – fetch pages (snapshots only)
@@ -44,4 +47,26 @@ python sandbox/jobindex_selenium/fetch_pages.py --url "https://www.jobindex.dk/j
 ```bash
 python sandbox/jobindex_selenium/parse_snapshots.py
 python sandbox/jobindex_selenium/parse_snapshots.py --out jobs.json
+```
+
+### NLP pipeline (preprocess → embed → cluster)
+
+Fills `text_for_embedding`, `embedding_blob`, and `cluster_id` in `jobindex_jobs.db` so the dashboard can filter by cluster. Two embed backends:
+
+- **`--embed-backend tfidf`** (default): TF-IDF + SVD via sklearn only. **No PyTorch** — use this if you get torch DLL errors on Windows.
+- **`--embed-backend transformers`**: sentence-transformers (better quality; requires `pip install sentence-transformers` and PyTorch).
+
+From **project root**:
+
+```bash
+# Run all steps with TF-IDF (no torch; recommended if PyTorch fails)
+python sandbox/jobindex_selenium/nlp_pipeline.py --embed-backend tfidf --eps 1.2
+
+# Single steps
+python sandbox/jobindex_selenium/nlp_pipeline.py --step preprocess
+python sandbox/jobindex_selenium/nlp_pipeline.py --step embed --embed-backend tfidf
+python sandbox/jobindex_selenium/nlp_pipeline.py --step cluster --eps 1.2
+
+# With sentence-transformers (when PyTorch works)
+python sandbox/jobindex_selenium/nlp_pipeline.py --embed-backend transformers
 ```
